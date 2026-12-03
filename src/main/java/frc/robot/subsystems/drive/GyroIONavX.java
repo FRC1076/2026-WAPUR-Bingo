@@ -8,6 +8,7 @@
 package frc.robot.subsystems.drive;
 
 import static frc.robot.Constants.DriveConstants.odometryFrequencyHz;
+import static frc.robot.Constants.DriveConstants.GyroConstants.kNavXUpsideDown;
 
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -27,6 +28,10 @@ public class GyroIONavX implements GyroIO {
     private final ArrayList<Double> yawPositionBuffer = new ArrayList<>();
     private final ArrayList<Long> yawTimestampBuffer = new ArrayList<>();
 
+    /** NavX is clockwise-positive when right side up, WPILib is counterclockwise-positive.
+     *  Mounted upside down, the NavX is already counterclockwise-positive. */
+    private static final double kYawSign = kNavXUpsideDown ? 1.0 : -1.0;
+
     public GyroIONavX() {
         yawTimestampQueue = OdometryThread.getInstance().makeTimestampQueue();
         yawPositionQueue = OdometryThread.getInstance().registerSignal(navX::getAngle);
@@ -39,16 +44,15 @@ public class GyroIONavX implements GyroIO {
 
     @Override
     public void updateInputs(GyroIOInputs inputs) {
-        // NavX is clockwise-positive, WPILib is counterclockwise-positive, so negate
         inputs.connected = navX.isConnected();
-        inputs.yawPosition = Rotation2d.fromDegrees(-navX.getAngle());
-        inputs.yawVelocityRadPerSec = Units.degreesToRadians(-navX.getRawGyroZ());
+        inputs.yawPosition = Rotation2d.fromDegrees(kYawSign * navX.getAngle());
+        inputs.yawVelocityRadPerSec = Units.degreesToRadians(kYawSign * navX.getRawGyroZ());
 
         int samples = OdometryThread.getInstance().sampleCount;
         OdometryThread.safeDrain(yawTimestampQueue, yawTimestampBuffer, samples);
         OdometryThread.safeDrain(yawPositionQueue, yawPositionBuffer, samples);
         inputs.odometryYawTimestamps = yawTimestampBuffer.stream().mapToDouble((Long value) -> value / 1e6).toArray();
-        inputs.odometryYawPositions = yawPositionBuffer.stream().map((Double value) -> Rotation2d.fromDegrees(-value)).toArray(Rotation2d[]::new);
+        inputs.odometryYawPositions = yawPositionBuffer.stream().map((Double value) -> Rotation2d.fromDegrees(kYawSign * value)).toArray(Rotation2d[]::new);
         yawTimestampBuffer.clear();
         yawPositionBuffer.clear();
     }

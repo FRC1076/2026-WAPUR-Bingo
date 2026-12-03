@@ -46,15 +46,16 @@ import frc.robot.commands.drive.TeleopDriveCommand;
 public class DriveSubsystem extends SubsystemBase {
     private final GyroIO gyroIO;
     private final GyroIOInputsAutoLogged gyroInputs = new GyroIOInputsAutoLogged();
-    private final Module[] modules = new Module[4]; // FL, FR, RL, RR
+    // Bingo only has two swerve modules (front right and rear left); the other corners are dead wheels
+    private final Module[] modules = new Module[moduleTranslations.length]; // FR, RL
 
     private final SwerveDriveKinematics kinematics = new SwerveDriveKinematics(moduleTranslations);
     private Rotation2d rawGyroRotation = new Rotation2d();
     private final SwerveModulePosition[] lastModulePositions = new SwerveModulePosition[] {
+        // new SwerveModulePosition(), // FrontLeft (dead wheel)
         new SwerveModulePosition(),
         new SwerveModulePosition(),
-        new SwerveModulePosition(),
-        new SwerveModulePosition()
+        // new SwerveModulePosition()  // RearRight (dead wheel)
     }; // For delta tracking
 
     private final SwerveDrivePoseEstimator poseEstimator =
@@ -64,22 +65,23 @@ public class DriveSubsystem extends SubsystemBase {
 
     public DriveSubsystem(
         GyroIO gyroIO,
-        ModuleIO FLModuleIO,
+        // ModuleIO FLModuleIO, // Dead wheel on Bingo
         ModuleIO FRModuleIO,
-        ModuleIO RLModuleIO,
-        ModuleIO RRModuleIO
+        ModuleIO RLModuleIO
+        // ModuleIO RRModuleIO  // Dead wheel on Bingo
     ) {
         this.gyroIO = gyroIO;
-        modules[0] = new Module(FLModuleIO, "FrontLeft");
-        modules[1] = new Module(FRModuleIO, "FrontRight");
-        modules[2] = new Module(RLModuleIO, "RearLeft");
-        modules[3] = new Module(RRModuleIO, "RearRight");
+        // modules[0] = new Module(FLModuleIO, "FrontLeft");
+        modules[0] = new Module(FRModuleIO, "FrontRight");
+        modules[1] = new Module(RLModuleIO, "RearLeft");
+        // modules[3] = new Module(RRModuleIO, "RearRight");
 
         OdometryThread.getInstance().start();
 
         CommandBuilder = new DriveCommandFactory(this);
 
-        // Configure PathPlanner
+        // Configure PathPlanner. PathPlanner only supports 4 modules, so its config describes all four
+        // corners. That's fine: it outputs ChassisSpeeds, which driveCLCO converts to our 2 modules.
         RobotConfig config;
         try {
             config = RobotConfig.fromGUISettings();
@@ -89,7 +91,7 @@ public class DriveSubsystem extends SubsystemBase {
                 PathPlannerConstants.kRobotMassKg,
                 PathPlannerConstants.kRobotMOI,
                 new ModuleConfig(Drive.WheelRadius, MaxModuleSpeed, Drive.WheelCOF, DCMotor.getNEO(1).withReduction(Drive.gearRatio), Drive.CurrentLimit, 1),
-                DriveConstants.moduleTranslations
+                PathPlannerConstants.kFourCornerTranslations
             );
         }
 
@@ -109,8 +111,8 @@ public class DriveSubsystem extends SubsystemBase {
     }
 
     public SwerveModuleState[] getModuleStates() {
-        SwerveModuleState[] states = new SwerveModuleState[4];
-        for (int i = 0; i < 4; i++) {
+        SwerveModuleState[] states = new SwerveModuleState[modules.length];
+        for (int i = 0; i < modules.length; i++) {
             states[i] = modules[i].getState();
         }
         return states;
@@ -118,8 +120,8 @@ public class DriveSubsystem extends SubsystemBase {
 
     /** Returns the module positions (turn angles and drive positions) for all of the modules. */
     private SwerveModulePosition[] getModulePositions() {
-        SwerveModulePosition[] positions = new SwerveModulePosition[4];
-        for (int i = 0; i < 4; i++) {
+        SwerveModulePosition[] positions = new SwerveModulePosition[modules.length];
+        for (int i = 0; i < modules.length; i++) {
             positions[i] = modules[i].getPosition();
         }
         return positions;
@@ -144,7 +146,7 @@ public class DriveSubsystem extends SubsystemBase {
 
     private void runModuleStates(SwerveModuleState[] setpointStates) {
         SwerveDriveKinematics.desaturateWheelSpeeds(setpointStates, MaxModuleSpeed);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < modules.length; i++) {
             modules[i].setDesiredState(setpointStates[i]);
         }
         Logger.recordOutput("SwerveStates/Setpoints", setpointStates);
@@ -199,9 +201,9 @@ public class DriveSubsystem extends SubsystemBase {
         boolean useGyro = gyroInputs.connected && gyroInputs.odometryYawPositions.length >= sampleCount;
         double[] sampleTimestamps = modules[0].getOdometryTimestamps();
         for (int i = 0; i < sampleCount; i++) {
-            SwerveModulePosition[] modulePositions = new SwerveModulePosition[4];
-            SwerveModulePosition[] moduleDeltas = new SwerveModulePosition[4];
-            for (int modIndex = 0; modIndex < 4; modIndex++) {
+            SwerveModulePosition[] modulePositions = new SwerveModulePosition[modules.length];
+            SwerveModulePosition[] moduleDeltas = new SwerveModulePosition[modules.length];
+            for (int modIndex = 0; modIndex < modules.length; modIndex++) {
                 modulePositions[modIndex] = modules[modIndex].getOdometryModulePositions()[i];
                 moduleDeltas[modIndex] = new SwerveModulePosition(
                     modulePositions[modIndex].distanceMeters - lastModulePositions[modIndex].distanceMeters,

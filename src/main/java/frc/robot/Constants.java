@@ -86,8 +86,8 @@ public final class Constants {
     }
 
     public static class CANConstants {
+        /** Everything on Bingo is on the roboRIO CAN bus (no CANivore) */
         public static final CANBus kRioBus = new CANBus("rio");
-        public static final CANBus kCANivoreBus = new CANBus("Default Name");
 
         public static final int kPdhCanId = 1;
     }
@@ -111,13 +111,20 @@ public final class Constants {
         public static final double wheelBase = Units.inchesToMeters(27.5);
         public static final double trackWidth = Units.inchesToMeters(27.5);
 
-        /** Module positions relative to robot center, in the order FL, FR, RL, RR */
+        /** Module positions relative to robot center. Bingo only has swerve modules on the front right
+         *  and rear left; the other two corners are dead wheels. Order must match DriveSubsystem: FR, RL */
         public static final Translation2d[] moduleTranslations = new Translation2d[] {
-            new Translation2d(wheelBase / 2.0, trackWidth / 2.0),
-            new Translation2d(wheelBase / 2.0, -trackWidth / 2.0),
-            new Translation2d(-wheelBase / 2.0, trackWidth / 2.0),
-            new Translation2d(-wheelBase / 2.0, -trackWidth / 2.0)
+            // new Translation2d(wheelBase / 2.0, trackWidth / 2.0),   // FrontLeft (dead wheel)
+            new Translation2d(wheelBase / 2.0, -trackWidth / 2.0),      // FrontRight
+            new Translation2d(-wheelBase / 2.0, trackWidth / 2.0),      // RearLeft
+            // new Translation2d(-wheelBase / 2.0, -trackWidth / 2.0)  // RearRight (dead wheel)
         };
+
+        public static class GyroConstants {
+            /** True if the NavX is mounted upside down (Bingo's is, because of the Brainpan mount).
+             *  Upside down reverses the direction the NavX reports yaw. */
+            public static final boolean kNavXUpsideDown = true;
+        }
 
         public static class PathPlannerConstants {
             public static final double kTranslationP = 5.0;
@@ -126,6 +133,15 @@ public final class Constants {
             // Only used if deploy/pathplanner/settings.json can't be read
             public static final double kRobotMassKg = 50;
             public static final double kRobotMOI = 6;
+
+            /** PathPlanner only supports 4-module robots, so give it all four corners of the frame.
+             *  This only affects PathPlanner's path physics; the drivetrain itself uses the two real modules. */
+            public static final Translation2d[] kFourCornerTranslations = new Translation2d[] {
+                new Translation2d(wheelBase / 2.0, trackWidth / 2.0),
+                new Translation2d(wheelBase / 2.0, -trackWidth / 2.0),
+                new Translation2d(-wheelBase / 2.0, trackWidth / 2.0),
+                new Translation2d(-wheelBase / 2.0, -trackWidth / 2.0)
+            };
         }
 
         public static class ModuleConstants {
@@ -170,10 +186,10 @@ public final class Constants {
 
             /** CAN IDs and CANcoder offsets for each module. Offsets are copied from 2025-WAPUR; re-zero them on Bingo. */
             public static enum ModuleConfig {
-                FrontLeft(1, 11, 21, -0.026123046875),
+                // FrontLeft(1, 11, 21, -0.026123046875), // Dead wheel on Bingo
                 FrontRight(2, 12, 22, -0.426513671875),
-                RearLeft(4, 14, 24, 0.0927734375),
-                RearRight(3, 13, 23, 0.0712890625);
+                RearLeft(4, 14, 24, 0.0927734375);
+                // RearRight(3, 13, 23, 0.0712890625); // Dead wheel on Bingo
 
                 public final int DrivePort;
                 public final int TurnPort;

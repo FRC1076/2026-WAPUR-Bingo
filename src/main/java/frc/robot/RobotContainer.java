@@ -8,7 +8,6 @@
 
 package frc.robot;
 
-import frc.robot.Constants.CANConstants;
 import frc.robot.Constants.DriveConstants;
 import frc.robot.Constants.GameConstants;
 import frc.robot.Constants.OIConstants;
@@ -24,8 +23,6 @@ import frc.robot.subsystems.drive.ModuleIODisabled;
 import frc.robot.subsystems.drive.ModuleIOHardware;
 import frc.robot.subsystems.drive.ModuleIOSim;
 import lib.hardware.hid.SamuraiXboxController;
-
-import com.ctre.phoenix6.CANBus.CANBusStatus;
 
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.wpilibj.RobotBase;
@@ -68,17 +65,15 @@ public class RobotContainer {
             case REAL:
                 m_drive = new DriveSubsystem(
                     new GyroIONavX(),
-                    new ModuleIOHardware(ModuleConfig.FrontLeft),
+                    // new ModuleIOHardware(ModuleConfig.FrontLeft), // Dead wheel
                     new ModuleIOHardware(ModuleConfig.FrontRight),
-                    new ModuleIOHardware(ModuleConfig.RearLeft),
-                    new ModuleIOHardware(ModuleConfig.RearRight)
+                    new ModuleIOHardware(ModuleConfig.RearLeft)
+                    // new ModuleIOHardware(ModuleConfig.RearRight)  // Dead wheel
                 );
                 break;
             case SIM:
                 m_drive = new DriveSubsystem(
                     new GyroIODisabled(),
-                    new ModuleIOSim(),
-                    new ModuleIOSim(),
                     new ModuleIOSim(),
                     new ModuleIOSim()
                 );
@@ -88,8 +83,6 @@ public class RobotContainer {
             default:
                 m_drive = new DriveSubsystem(
                     new GyroIODisabled(),
-                    new ModuleIODisabled(),
-                    new ModuleIODisabled(),
                     new ModuleIODisabled(),
                     new ModuleIODisabled()
                 );
@@ -183,10 +176,6 @@ public class RobotContainer {
     /** Called every loop from Robot.robotPeriodic() */
     public void periodic() {
         m_elastic.updateField(m_drive.getPose());
-    }
-
-    public CANBusStatus getCANivoreBusStatus() {
-        return CANConstants.kCANivoreBus.getStatus();
     }
 
     /** Command to raise thread priority */
