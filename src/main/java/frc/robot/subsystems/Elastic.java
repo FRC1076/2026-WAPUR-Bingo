@@ -92,6 +92,11 @@ public class Elastic {
         SmartDashboard.putData("Auto Chooser", autoChooser);
     }
 
+    /** Add an extra (non-PathPlanner) auto to the chooser. Call after buildAutoChooser(). */
+    public void addAutoOption(String name, Command command) {
+        autoChooser.addOption(name, command);
+    }
+
     /** Returns the selected auto from the auto chooser. */
     public Command getSelectedAutonomousCommand() {
         return autoChooser.getSelected();
