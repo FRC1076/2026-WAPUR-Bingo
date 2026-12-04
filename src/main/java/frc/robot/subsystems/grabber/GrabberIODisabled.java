@@ -7,20 +7,28 @@ public class GrabberIODisabled implements GrabberIO {
     private double velocityTarget = 0.0;
 
     public void updateInputs (GrabberIOInputs inputs) {
-        inputs.appliedVolts = voltageTarget;
+        inputs.appliedVoltage = voltageTarget;
         inputs.positionRadians = positionTarget;
 
     }
 
-    public void runVoltage(double volts) {
+    @Override
+    public void setVoltage(double volts) {
         voltageTarget = volts;
     }
+
+    @Override
     public void setPosition(double radians) {
         positionTarget = radians;
     }
 
+    @Override
     public void setVelocity(double radiansPerSecond) {
         velocityTarget = radiansPerSecond;
     }
     
+    @Override
+    public void stop() {
+        velocityTarget = 0;
+    }
 }
