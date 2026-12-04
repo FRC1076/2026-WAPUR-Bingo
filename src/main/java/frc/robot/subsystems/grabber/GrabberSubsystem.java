@@ -28,27 +28,14 @@ public class GrabberSubsystem extends SubsystemBase {
     /** Runs the grabber at the given voltage, and stops it when the command ends */
     public Command runVoltage(double volts) {
         return startEnd(
-            () -> io.runVoltage(volts),
-            () -> io.runVoltage(0.0)
+            () -> io.setVoltage(volts),
+            () -> io.setVoltage(0.0)
         );
     }
 
     /** Sets the grabber's voltage. Keeps running after the command ends! */
     public Command applyVoltage(double volts) {
-        return runOnce(() -> io.runVoltage(volts));
-    }
-
-    /** Runs the grabber at the given velocity, and stops it when the command ends */
-    public Command runVelocity(double radPerSec) {
-        return startEnd(
-            () -> io.setVelocity(radPerSec),
-            () -> io.runVoltage(0.0)
-        );
-    }
-
-    /** Tells the grabber to go to (and hold) the given position */
-    public Command applyPosition(double radians) {
-        return runOnce(() -> io.setPosition(radians));
+        return runOnce(() -> io.setVoltage(volts));
     }
 
     /** Runs the grabber inward while held, and stops it when released */
@@ -63,19 +50,12 @@ public class GrabberSubsystem extends SubsystemBase {
 
     /** Cuts power right away. Not a command, so it also works while disabled. */
     public void stopNow() {
-        io.runVoltage(0.0);
+        io.setVoltage(0.0);
     }
 
     /** Stops the grabber's motor */
     public Command stop() {
-        return runOnce(() -> io.runVoltage(0.0));
+        return runOnce(() -> io.setVoltage(0.0));
     }
 
-    public double getPositionRadians() {
-        return inputs.positionRadians;
-    }
-
-    public double getVelocityRadPerSec() {
-        return inputs.velocityRadPerSec;
-    }
 }

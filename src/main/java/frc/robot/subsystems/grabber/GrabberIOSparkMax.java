@@ -15,10 +15,6 @@ import com.revrobotics.spark.SparkMax;
 public class GrabberIOSparkMax implements GrabberIO {
     private final SparkMax m_motor;
 
-    private final SparkClosedLoopController m_PidController;
-
-    private final RelativeEncoder m_encoder;
-
     public GrabberIOSparkMax() {
         m_motor = new SparkMax(GrabberConstants.kID, MotorType.kBrushless);
         
@@ -54,19 +50,11 @@ public class GrabberIOSparkMax implements GrabberIO {
         
         m_motor.configure(m_config, ResetMode.kResetSafeParameters, PersistMode.kNoPersistParameters);
 
-        m_PidController = m_motor.getClosedLoopController();
-
-        m_encoder = m_motor.getEncoder();
     }
 
     @Override
     public void setVoltage(double volts) {
         m_motor.setVoltage(volts);
-    }
-
-    @Override
-    public void setVelocity(double radPerSec) {
-        m_PidController.setSetpoint(radPerSec, ControlType.kVelocity);
     }
 
     @Override

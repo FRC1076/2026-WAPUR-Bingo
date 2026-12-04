@@ -13,8 +13,6 @@ public interface GrabberIO {
 
     public abstract void updateInputs (GrabberIOInputs inputs);
     public abstract void setVoltage(double volts);
-    public abstract void setPosition(double radians);
-    public abstract void setVelocity(double radiansPerSecond);
     public abstract void stop();
     
 }
