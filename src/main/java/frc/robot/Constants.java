@@ -73,6 +73,6 @@ public final class Constants {
         // Everything on Bingo is on the roboRIO CAN bus (no CANivore)
         public static final CANBus kRioBus = CANBus.roboRIO();
 
-        public static final int kPdhCanId = 1;
+        public static final int kPdhCanId = 8;
     }
 }

@@ -94,10 +94,10 @@ public class DriveConstants {
 
         /** CAN IDs and CANcoder offsets for each module. Offsets are copied from 2025-WAPUR; re-zero them on Bingo. */
         public static enum ModuleConfig {
-            FrontLeft(1, 11, 21, -0.026123046875),
+            FrontLeft(1, 11, 21, 0.219482421875),
             // FrontRight(2, 12, 22, -0.426513671875), // Dead wheel on Bingo
             // RearLeft(4, 14, 24, 0.0927734375), // Dead wheel on Bingo
-            RearRight(3, 13, 23, 0.0712890625);
+            RearRight(3, 13, 23, 0.056396484375);
 
             public final int DrivePort;
             public final int TurnPort;

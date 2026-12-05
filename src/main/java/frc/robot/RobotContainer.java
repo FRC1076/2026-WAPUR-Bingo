@@ -42,7 +42,6 @@ import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.button.Trigger;
-import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine.Direction;
 
 /**
  * This class is where the bulk of the robot should be declared. Since Command-based is a
@@ -64,10 +63,6 @@ public class RobotContainer {
     // Controllers
     private final SamuraiXboxController m_driverController =
         new SamuraiXboxController(OIConstants.kDriverControllerPort)
-            .withDeadband(OIConstants.kControllerDeadband)
-            .withTriggerThreshold(OIConstants.kControllerTriggerThreshold);
-    private final SamuraiXboxController m_operatorController =
-        new SamuraiXboxController(OIConstants.kOperatorControllerPort)
             .withDeadband(OIConstants.kControllerDeadband)
             .withTriggerThreshold(OIConstants.kControllerTriggerThreshold);
 
@@ -133,10 +128,6 @@ public class RobotContainer {
         configureBindings();
 
         configureDriverBindings();
-
-        configureOperatorBindings();
-
-        configureTestBindings();
     }
 
     /** Use this method to define bindings that are not tied to a specific controller */
@@ -176,70 +167,6 @@ public class RobotContainer {
         m_driverController.rightTrigger()
             .whileTrue(m_grabber.outtake());
     }
-
-    /** Bind triggers on operator controller to commands. Not used in test mode (see configureTestBindings) */
-    private void configureOperatorBindings() {
-        Trigger notTest = new Trigger(DriverStation::isTest).negate();
-
-        // Run grabber in
-        notTest.and(m_operatorController.a())
-            .whileTrue(m_grabber.runVoltage(GrabberConstants.kIntakeVolts))
-            .onFalse(m_grabber.stop());
-
-        // Run grabber out
-        notTest.and(m_operatorController.b())
-            .whileTrue(m_grabber.runVoltage(GrabberConstants.kOuttakeVolts))
-            .onFalse(m_grabber.stop());
-
-        // Arm to stowed (0 degrees): X
-        notTest.and(m_operatorController.x())
-            .onTrue(m_arm.stow());
-
-        // Arm straight up (90 degrees): Y
-        notTest.and(m_operatorController.y())
-            .onTrue(m_arm.raise());
-
-        // Manual arm control: right stick up / down (stick up is negative Y). Holds position when released
-        notTest.and(m_operatorController.rightActive())
-            .whileTrue(m_arm.runVoltage(() -> -m_operatorController.getRightY() * ArmConstants.kMaxOperatorControlVolts))
-            .onFalse(m_arm.holdPosition());
-
-        // Re-zero the arm encoder: Back. Only press with the arm resting on its bottom stop!
-        m_operatorController.back()
-            .onTrue(m_arm.rezeroArm().ignoringDisable(true));
-    }
-
-    /**
-     * Test-mode only bindings on the operator controller, for SysId characterization.
-     * Run each routine once, in this order, then load the log into SysId.
-     * A / B = quasistatic forward / reverse, X / Y = dynamic forward / reverse.
-     * Hold LB to run the drivetrain's spin (turn motor) routines instead of the translation ones.
-     * Hold RB to run the arm's routines. Start with the arm stowed; it stops itself at 0 and 90 degrees.
-     * Releasing the button stops the routine.
-     */
-    private void configureTestBindings() {
-        Trigger test = new Trigger(DriverStation::isTest);
-        Trigger arm = m_operatorController.rightBumper();
-        Trigger spin = m_operatorController.leftBumper().and(arm.negate());
-        Trigger translation = spin.negate().and(arm.negate());
-        var drive = m_drive.CommandBuilder;
-
-        test.and(translation).and(m_operatorController.a()).whileTrue(drive.sysIdQuasistaticTranslation(Direction.kForward));
-        test.and(translation).and(m_operatorController.b()).whileTrue(drive.sysIdQuasistaticTranslation(Direction.kReverse));
-        test.and(translation).and(m_operatorController.x()).whileTrue(drive.sysIdDynamicTranslation(Direction.kForward));
-        test.and(translation).and(m_operatorController.y()).whileTrue(drive.sysIdDynamicTranslation(Direction.kReverse));
-
-        test.and(spin).and(m_operatorController.a()).whileTrue(drive.sysIdQuasistaticSpin(Direction.kForward));
-        test.and(spin).and(m_operatorController.b()).whileTrue(drive.sysIdQuasistaticSpin(Direction.kReverse));
-        test.and(spin).and(m_operatorController.x()).whileTrue(drive.sysIdDynamicSpin(Direction.kForward));
-        test.and(spin).and(m_operatorController.y()).whileTrue(drive.sysIdDynamicSpin(Direction.kReverse));
-
-        test.and(arm).and(m_operatorController.a()).whileTrue(m_arm.sysIdQuasistatic(Direction.kForward));
-        test.and(arm).and(m_operatorController.b()).whileTrue(m_arm.sysIdQuasistatic(Direction.kReverse));
-        test.and(arm).and(m_operatorController.x()).whileTrue(m_arm.sysIdDynamic(Direction.kForward));
-        test.and(arm).and(m_operatorController.y()).whileTrue(m_arm.sysIdDynamic(Direction.kReverse));
-    }
-
     /** Called from Robot.disabledInit. Stops every mechanism so nothing restarts on enable. */
     public void onDisable() {
         m_grabber.stopNow();
