@@ -16,9 +16,9 @@ import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.system.plant.LinearSystemId;
 import edu.wpi.first.wpilibj.simulation.DCMotorSim;
-import frc.robot.Constants.DriveConstants.ModuleConstants.Common.Drive;
-import frc.robot.Constants.DriveConstants.ModuleConstants.Common.Turn;
-import frc.robot.Constants.DriveConstants.SimConstants;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.Common.Drive;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.Common.Turn;
+import frc.robot.subsystems.drive.DriveConstants.SimConstants;
 
 /** Physics sim implementation of module IO. */
 public class ModuleIOSim implements ModuleIO {

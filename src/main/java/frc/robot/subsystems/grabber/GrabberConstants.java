@@ -1,50 +1,51 @@
 package frc.robot.subsystems.grabber;
 
-import com.ctre.phoenix6.CANBus;
-import com.ctre.phoenix6.signals.InvertedValue;
-import com.ctre.phoenix6.signals.NeutralModeValue;
 import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
-
-import frc.robot.Constants.CANConstants;
 
 public class GrabberConstants {
 
-    public static final int kID = 0; // NEED TO ADD
+    // all constants are either made up or taken from reference and are subject to change
 
-    public static final boolean kInverted = false; // TODO check this
+    // CAN ID
+    public static final int kMotorCANID = 31; // TODO: set this to the correct CAN ID (can't be 0, and can't match a drive motor)
 
-    public static final double kGearRatio = 1; // TODO: set this to the real gear ratio
+    public static final boolean kInverted = false; // TODO: check this. Intake volts should pull game pieces in
 
-    public static final double kVelocityFilterTimeConstant = 0.0;
+    public static final IdleMode kIdleMode = IdleMode.kBrake;
 
-    // Preset voltages
-    public static final double kIntakeVolts = 6;
-    public static final double kOuttakeVolts = -6;
-
-    // Applied voltage above this counts as "the motor is running" for the voltageApplied triggers
-    public static final double kVoltageAppliedThreshold = 0.1;
-
-    // Current limits
+    // current limit
     public static final int kCurrentLimit = 40;
 
-    public static final boolean kMotorInverted = true; // SWITCH?
+    public static final double kVoltageCompensation = 12;
 
-    // Gear ratio
-    public static final double kMotorToRotationsRatio = 9.0;
+    // Gear ratio (motor rotations per grabber rotation)
+    public static final double kGearRatio = 9.0; // TODO: set this to the real gear ratio
 
-    public static final double kPositionFactor = 2 * Math.PI / kMotorToRotationsRatio;
-    public static final double kVelocityFactor = kPositionFactor / 60;
-    public static final double kMaxAcceleration = 1000000; // FIND
-    public static final double kAllowedProfileError = 0.05;
-    public static final IdleMode kIdleModeSparkMax = IdleMode.kBrake;
+    public static final double kPositionConversionFactor = 2 * Math.PI / kGearRatio; // motor rotations -> grabber radians
+    public static final double kVelocityConversionFactor = kPositionConversionFactor / 60; // motor RPM -> grabber rad/s
 
-    // Closed-loop (TUNE ALL)
-    public static final double kP = 1; 
-    public static final double kI = 0;
-    public static final double kD = 0;
-    public static final double kS = 0;
-    public static final double kV = 0; 
-    public static final double kA = 0;
-    
+    // Applied voltage above this counts as "the motor is running" for the voltageApplied trigger
+    public static final double kVoltageAppliedThreshold = 0.1;
+
+    // Preset voltages
+    public static final double kIntakeVolts = 6; // TODO: tune this value
+    public static final double kOuttakeVolts = -6; // TODO: tune this value
+
+    /** Gains for velocity control (Spark MAX slot 0), in volts per rad/s */
+    public static class VelocityControl {
+        public static final double kP = 0.0; // TODO: tune these values
+        public static final double kI = 0.0;
+        public static final double kD = 0.0;
+        public static final double kS = 0.0;
+        public static final double kV = 0.0;
+        public static final double kA = 0.0;
+    }
+
+    /** Gains for position control (Spark MAX slot 1), in volts per radian */
+    public static class PositionControl {
+        public static final double kP = 0.0; // TODO: tune these values
+        public static final double kI = 0.0;
+        public static final double kD = 0.0;
+        public static final double kS = 0.0;
+    }
 }
-

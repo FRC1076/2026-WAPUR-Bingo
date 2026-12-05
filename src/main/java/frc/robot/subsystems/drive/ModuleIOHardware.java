@@ -7,7 +7,7 @@
 
 package frc.robot.subsystems.drive;
 
-import static frc.robot.Constants.DriveConstants.odometryFrequencyHz;
+import static frc.robot.subsystems.drive.DriveConstants.kOdometryUpdateFrequency;
 
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -32,9 +32,9 @@ import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.units.measure.Angle;
 import frc.robot.Constants.CANConstants;
-import frc.robot.Constants.DriveConstants.ModuleConstants.Common.Drive;
-import frc.robot.Constants.DriveConstants.ModuleConstants.Common.Turn;
-import frc.robot.Constants.DriveConstants.ModuleConstants.ModuleConfig;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.Common.Drive;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.Common.Turn;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.ModuleConfig;
 import frc.robot.utils.SignalUtils;
 
 /** Swerve module with a NEO drive motor, a NEO turn motor (both on Spark MAXes), and a CANcoder */
@@ -93,7 +93,7 @@ public class ModuleIOHardware implements ModuleIO {
             .positionWrappingInputRange(-Math.PI, Math.PI);
         turnConfig.signals
             .primaryEncoderPositionAlwaysOn(true)
-            .primaryEncoderPositionPeriodMs((int) (1000 / odometryFrequencyHz))
+            .primaryEncoderPositionPeriodMs((int) (1000 / kOdometryUpdateFrequency))
             .primaryEncoderVelocityAlwaysOn(true)
             .primaryEncoderVelocityPeriodMs(20)
             .appliedOutputPeriodMs(20)
@@ -117,7 +117,7 @@ public class ModuleIOHardware implements ModuleIO {
             .pid(Drive.kP, Drive.kI, Drive.kD);
         driveConfig.signals
             .primaryEncoderPositionAlwaysOn(true)
-            .primaryEncoderPositionPeriodMs((int) (1000 / odometryFrequencyHz))
+            .primaryEncoderPositionPeriodMs((int) (1000 / kOdometryUpdateFrequency))
             .primaryEncoderVelocityAlwaysOn(true)
             .primaryEncoderVelocityPeriodMs(20)
             .appliedOutputPeriodMs(20)

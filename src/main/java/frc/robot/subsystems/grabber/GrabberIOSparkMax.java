@@ -1,72 +1,97 @@
 package frc.robot.subsystems.grabber;
 
+import com.revrobotics.PersistMode;
+import com.revrobotics.RelativeEncoder;
+import com.revrobotics.ResetMode;
+import com.revrobotics.spark.ClosedLoopSlot;
 import com.revrobotics.spark.FeedbackSensor;
 import com.revrobotics.spark.SparkBase.ControlType;
-import com.revrobotics.PersistMode;
-import com.revrobotics.ResetMode;
-import com.revrobotics.RelativeEncoder;
+import com.revrobotics.spark.SparkClosedLoopController;
 import com.revrobotics.spark.SparkLowLevel.MotorType;
+import com.revrobotics.spark.SparkMax;
 import com.revrobotics.spark.config.SparkMaxConfig;
 
-import com.revrobotics.spark.config.SparkBaseConfig.IdleMode;
-import com.revrobotics.spark.SparkClosedLoopController;
-import com.revrobotics.spark.SparkMax;
-
+/** Grabber with one NEO on a Spark MAX */
 public class GrabberIOSparkMax implements GrabberIO {
     private final SparkMax m_motor;
+    private final SparkMaxConfig m_motorConfig;
+    private final RelativeEncoder m_encoder;
+    private final SparkClosedLoopController m_controller;
 
     public GrabberIOSparkMax() {
-        m_motor = new SparkMax(GrabberConstants.kID, MotorType.kBrushless);
-        
-        SparkMaxConfig m_config = new SparkMaxConfig();
+        m_motor = new SparkMax(GrabberConstants.kMotorCANID, MotorType.kBrushless);
 
-        m_config
+        m_motorConfig = new SparkMaxConfig();
+
+        m_motorConfig
             .inverted(GrabberConstants.kInverted)
-            .idleMode(GrabberConstants.kIdleModeSparkMax)
-            .smartCurrentLimit( GrabberConstants.kCurrentLimit);
+            .idleMode(GrabberConstants.kIdleMode)
+            .smartCurrentLimit(GrabberConstants.kCurrentLimit)
+            .voltageCompensation(GrabberConstants.kVoltageCompensation);
 
-        m_config.encoder
-            .positionConversionFactor( GrabberConstants.kPositionFactor)
-            .velocityConversionFactor( GrabberConstants.kVelocityFactor);
+        // Encoder reads grabber radians and rad/s instead of motor rotations and RPM
+        m_motorConfig.encoder
+            .positionConversionFactor(GrabberConstants.kPositionConversionFactor)
+            .velocityConversionFactor(GrabberConstants.kVelocityConversionFactor);
 
-        m_config.closedLoop
-            .p( GrabberConstants.kP)
-            .i( GrabberConstants.kI)
-            .d( GrabberConstants.kD)
+        m_motorConfig.closedLoop
             .feedbackSensor(FeedbackSensor.kPrimaryEncoder);
-        
-        m_config.closedLoop.feedForward
-            .kS( GrabberConstants.kS)
-            .kV( GrabberConstants.kV)
-            .kA( GrabberConstants.kA);
 
-        m_config.closedLoop.maxMotion
-            .maxAcceleration( GrabberConstants.kMaxAcceleration)
-            .allowedProfileError( GrabberConstants.kAllowedProfileError);
+        // Slot 0: velocity control
+        m_motorConfig.closedLoop
+            .pid(
+                GrabberConstants.VelocityControl.kP,
+                GrabberConstants.VelocityControl.kI,
+                GrabberConstants.VelocityControl.kD,
+                ClosedLoopSlot.kSlot0);
+        m_motorConfig.closedLoop.feedForward
+            .kS(GrabberConstants.VelocityControl.kS, ClosedLoopSlot.kSlot0)
+            .kV(GrabberConstants.VelocityControl.kV, ClosedLoopSlot.kSlot0)
+            .kA(GrabberConstants.VelocityControl.kA, ClosedLoopSlot.kSlot0);
 
-        m_config.softLimit
-            .forwardSoftLimitEnabled(false)
-            .reverseSoftLimitEnabled(false);
-        
-        m_motor.configure(m_config, ResetMode.kResetSafeParameters, PersistMode.kNoPersistParameters);
+        // Slot 1: position control
+        m_motorConfig.closedLoop
+            .pid(
+                GrabberConstants.PositionControl.kP,
+                GrabberConstants.PositionControl.kI,
+                GrabberConstants.PositionControl.kD,
+                ClosedLoopSlot.kSlot1);
+        m_motorConfig.closedLoop.feedForward
+            .kS(GrabberConstants.PositionControl.kS, ClosedLoopSlot.kSlot1);
 
-    }
+        // Persist so the settings survive a brownout
+        m_motor.configure(m_motorConfig, ResetMode.kResetSafeParameters, PersistMode.kPersistParameters);
 
-    @Override
-    public void setVoltage(double volts) {
-        m_motor.setVoltage(volts);
+        m_encoder = m_motor.getEncoder();
+        m_controller = m_motor.getClosedLoopController();
     }
 
     @Override
     public void updateInputs(GrabberIOInputs inputs) {
-        inputs.appliedVoltage = m_motor.getAppliedOutput() * m_motor.getBusVoltage();
+        inputs.appliedVolts = m_motor.getAppliedOutput() * m_motor.getBusVoltage();
         inputs.currentAmps = m_motor.getOutputCurrent();
-        inputs.motorTempDegreesC = m_motor.getMotorTemperature();
+        inputs.positionRadians = m_encoder.getPosition();
+        inputs.velocityRadPerSec = m_encoder.getVelocity();
+        inputs.motorTempDegC = m_motor.getMotorTemperature();
     }
 
-    @Override 
-    public void stop() {
-        m_motor.setVoltage(0);
+    @Override
+    public void runVolts(double voltage) {
+        m_motor.setVoltage(voltage);
     }
-    
+
+    @Override
+    public void setPosition(double radians) {
+        m_controller.setSetpoint(radians, ControlType.kPosition, ClosedLoopSlot.kSlot1);
+    }
+
+    @Override
+    public void setVelocity(double radPerSec) {
+        if (radPerSec == 0) {
+            // Brake to a stop instead of having kS fight around zero
+            runVolts(0);
+        } else {
+            m_controller.setSetpoint(radPerSec, ControlType.kVelocity, ClosedLoopSlot.kSlot0);
+        }
+    }
 }

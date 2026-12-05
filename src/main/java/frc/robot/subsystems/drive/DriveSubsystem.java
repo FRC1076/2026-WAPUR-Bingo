@@ -8,19 +8,15 @@
 package frc.robot.subsystems.drive;
 
 import static edu.wpi.first.units.Units.Volts;
-import static frc.robot.Constants.DriveConstants.moduleTranslations;
-import static frc.robot.Constants.DriveConstants.ModuleConstants.Common.Drive.MaxModuleSpeed;
+import static frc.robot.subsystems.drive.DriveConstants.moduleTranslations;
+import static frc.robot.subsystems.drive.DriveConstants.ModuleConstants.Common.Drive.MaxModuleSpeed;
+
+import frc.robot.PhysicalConstants.FieldConstants;
+import frc.robot.commands.drive.TeleopDriveCommand;
+import frc.robot.subsystems.Elastic;
+import frc.robot.subsystems.drive.DriveConstants.PathPlannerConstants;
 
 import java.util.function.DoubleSupplier;
-
-import org.littletonrobotics.junction.AutoLogOutput;
-import org.littletonrobotics.junction.Logger;
-
-import com.pathplanner.lib.auto.AutoBuilder;
-import com.pathplanner.lib.config.ModuleConfig;
-import com.pathplanner.lib.config.PIDConstants;
-import com.pathplanner.lib.config.RobotConfig;
-import com.pathplanner.lib.controllers.PPHolonomicDriveController;
 
 import edu.wpi.first.math.estimator.SwerveDrivePoseEstimator;
 import edu.wpi.first.math.geometry.Pose2d;
@@ -30,24 +26,27 @@ import edu.wpi.first.math.kinematics.ChassisSpeeds;
 import edu.wpi.first.math.kinematics.SwerveDriveKinematics;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
-import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
-import frc.robot.Constants.DriveConstants;
-import frc.robot.Constants.DriveConstants.ModuleConstants.Common.Drive;
-import frc.robot.Constants.DriveConstants.PathPlannerConstants;
-import frc.robot.Constants.GameConstants;
-import frc.robot.commands.drive.TeleopDriveCommand;
+
+import org.littletonrobotics.junction.AutoLogOutput;
+import org.littletonrobotics.junction.Logger;
+
+import com.pathplanner.lib.auto.AutoBuilder;
+import com.pathplanner.lib.config.RobotConfig;
+import com.pathplanner.lib.controllers.PPHolonomicDriveController;
+import com.pathplanner.lib.path.PathPlannerPath;
 
 public class DriveSubsystem extends SubsystemBase {
     private final GyroIO gyroIO;
     private final GyroIOInputsAutoLogged gyroInputs = new GyroIOInputsAutoLogged();
     // Bingo only has two swerve modules (front right and rear left); the other corners are dead wheels
     private final Module[] modules = new Module[moduleTranslations.length]; // FR, RL
+    private final Elastic elastic;
 
     private final SwerveDriveKinematics kinematics = new SwerveDriveKinematics(moduleTranslations);
     private Rotation2d rawGyroRotation = new Rotation2d();
@@ -61,16 +60,21 @@ public class DriveSubsystem extends SubsystemBase {
     private final SwerveDrivePoseEstimator poseEstimator =
         new SwerveDrivePoseEstimator(kinematics, rawGyroRotation, lastModulePositions, new Pose2d());
 
+    /** Which way "forward" is for the driver: 0 degrees on blue, 180 degrees on red */
+    private Rotation2d allianceRotation = Rotation2d.kZero;
+
     public final DriveCommandFactory CommandBuilder;
 
     public DriveSubsystem(
         GyroIO gyroIO,
         // ModuleIO FLModuleIO, // Dead wheel on Bingo
         ModuleIO FRModuleIO,
-        ModuleIO RLModuleIO
+        ModuleIO RLModuleIO,
         // ModuleIO RRModuleIO  // Dead wheel on Bingo
+        Elastic elastic
     ) {
         this.gyroIO = gyroIO;
+        this.elastic = elastic;
         // modules[0] = new Module(FLModuleIO, "FrontLeft");
         modules[0] = new Module(FRModuleIO, "FrontRight");
         modules[1] = new Module(RLModuleIO, "RearLeft");
@@ -79,36 +83,58 @@ public class DriveSubsystem extends SubsystemBase {
         OdometryThread.getInstance().start();
 
         CommandBuilder = new DriveCommandFactory(this);
-
-        // Configure PathPlanner. PathPlanner only supports 4 modules, so its config describes all four
-        // corners. That's fine: it outputs ChassisSpeeds, which driveCLCO converts to our 2 modules.
-        RobotConfig config;
-        try {
-            config = RobotConfig.fromGUISettings();
-        } catch (Exception e) {
-            DriverStation.reportWarning("Could not load PathPlanner settings, using defaults: " + e.getMessage(), false);
-            config = new RobotConfig(
-                PathPlannerConstants.kRobotMassKg,
-                PathPlannerConstants.kRobotMOI,
-                new ModuleConfig(Drive.WheelRadius, MaxModuleSpeed, Drive.WheelCOF, DCMotor.getNEO(1).withReduction(Drive.gearRatio), Drive.CurrentLimit, 1),
-                PathPlannerConstants.kFourCornerTranslations
-            );
-        }
-
-        AutoBuilder.configure(
-            this::getPose,
-            this::resetPose,
-            this::getChassisSpeeds,
-            (speeds, feedforwards) -> driveCLCO(speeds),
-            new PPHolonomicDriveController(
-                new PIDConstants(PathPlannerConstants.kTranslationP, 0.0, 0.0),
-                new PIDConstants(PathPlannerConstants.kRotationP, 0.0, 0.0)
-            ),
-            config,
-            () -> GameConstants.teamColor == Alliance.Red,
-            this
-        );
     }
+
+    /**
+     * Configures PathPlanner's AutoBuilder and builds the auto chooser.
+     * Call after all named commands are registered.
+     *
+     * <p>PathPlanner only supports 4-module robots, so deploy/pathplanner/settings.json describes all four
+     * corners. That's fine: PathPlanner outputs ChassisSpeeds, which driveCO converts to our 2 modules.
+     */
+    public void configureAutoBuilder() {
+        try {
+            AutoBuilder.configure(
+                () -> elastic.getPathPlannerMirrored()
+                    ? this.getMirroredPose()
+                    : this.getPose(),
+                (pose) -> {
+                    if (elastic.getPathPlannerMirrored()) {
+                        this.resetPoseMirrored(pose);
+                    } else {
+                        this.resetPose(pose);
+                    }
+                },
+                () -> elastic.getPathPlannerMirrored()
+                    ? mirrorSpeeds(this.getChassisSpeeds())
+                    : this.getChassisSpeeds(),
+                (speeds, feedforwards) -> {
+                    if (elastic.getPathPlannerMirrored()) {
+                        driveCOMirrored(speeds);
+                    } else {
+                        driveCO(speeds);
+                    }
+                },
+                new PPHolonomicDriveController(
+                    // PID constants for translation
+                    PathPlannerConstants.Control.transPID,
+                    // PID constants for rotation
+                    PathPlannerConstants.Control.rotPID
+                ),
+                RobotConfig.fromGUISettings(),
+                () -> elastic.getSelectedTeamColor() == Alliance.Red,
+                this
+            );
+
+            elastic.buildAutoChooser();
+        } catch (Exception ex) {
+            DriverStation.reportError("Failed to load PathPlanner config and configure AutoBuilder", ex.getStackTrace());
+        }
+    }
+
+    /* ######################################################################## */
+    /* # Getters                                                              # */
+    /* ######################################################################## */
 
     public SwerveModuleState[] getModuleStates() {
         SwerveModuleState[] states = new SwerveModuleState[modules.length];
@@ -137,12 +163,48 @@ public class DriveSubsystem extends SubsystemBase {
         return poseEstimator.getEstimatedPosition();
     }
 
+    public Rotation2d getHeading() {
+        return getPose().getRotation();
+    }
+
+    /** Returns the pose mirrored across the middle of the field (left side <-> right side) */
+    public Pose2d getMirroredPose() {
+        return mirrorPose(getPose());
+    }
+
+    /* ######################################################################## */
+    /* # Pose and heading                                                     # */
+    /* ######################################################################## */
+
     public void resetPose(Pose2d newPose) {
         for (Module module : modules) {
             module.resetTurnRelativeEncoder();
         }
         poseEstimator.resetPosition(rawGyroRotation, getModulePositions(), newPose);
     }
+
+    /** Resets the pose from a pose on the mirrored side of the field */
+    public void resetPoseMirrored(Pose2d mirroredPose) {
+        resetPose(mirrorPose(mirroredPose));
+    }
+
+    /** Makes the direction the robot is facing "forward" (away from the driver). Face the robot away from you first! */
+    public void resetHeading() {
+        resetPose(new Pose2d(getPose().getTranslation(), allianceRotation));
+    }
+
+    /** Sets which way is "forward" for the driver, based on our alliance */
+    public void setAllianceRotation(Alliance alliance) {
+        if (alliance == Alliance.Red) {
+            allianceRotation = Rotation2d.k180deg;
+        } else {
+            allianceRotation = Rotation2d.kZero;
+        }
+    }
+
+    /* ######################################################################## */
+    /* # Driving                                                              # */
+    /* ######################################################################## */
 
     private void runModuleStates(SwerveModuleState[] setpointStates) {
         SwerveDriveKinematics.desaturateWheelSpeeds(setpointStates, MaxModuleSpeed);
@@ -153,25 +215,45 @@ public class DriveSubsystem extends SubsystemBase {
         Logger.recordOutput("SwerveStates/Actual", getModuleStates());
     }
 
-    /** Chassis-oriented closed-loop driving */
-    public void driveCLCO(ChassisSpeeds speeds) {
+    /** Chassis-oriented driving */
+    public void driveCO(ChassisSpeeds speeds) {
         runModuleStates(kinematics.toSwerveModuleStates(ChassisSpeeds.discretize(speeds, 0.02)));
     }
 
-    /** Field-oriented closed-loop driving, relative to the heading the gyro was last zeroed at */
-    public void driveCLFO(ChassisSpeeds speeds) {
-        driveCLCO(ChassisSpeeds.fromFieldRelativeSpeeds(speeds, rawGyroRotation));
+    /** Chassis-oriented driving, for paths on the mirrored side of the field */
+    public void driveCOMirrored(ChassisSpeeds mirroredSpeeds) {
+        driveCO(mirrorSpeeds(mirroredSpeeds));
+    }
+
+    /** Field-oriented driving from the driver's perspective (forward = away from our driver station) */
+    public void driveFO(ChassisSpeeds speeds) {
+        driveCO(ChassisSpeeds.fromFieldRelativeSpeeds(speeds, getHeading().minus(allianceRotation)));
+    }
+
+    /** Points the wheels toward the center of the robot so it's hard to push */
+    public void brake() {
+        SwerveModuleState[] states = new SwerveModuleState[modules.length];
+        for (int i = 0; i < modules.length; i++) {
+            states[i] = new SwerveModuleState(0, moduleTranslations[i].getAngle());
+        }
+        runModuleStates(states);
     }
 
     /** Stops all modules */
     public void stop() {
-        driveCLCO(new ChassisSpeeds());
+        driveCO(new ChassisSpeeds());
     }
 
-    /** Reset the current heading of the gyro to zero (the direction the robot is facing becomes "forward") */
-    public void rezeroGyro() {
-        gyroIO.reset();
-        rawGyroRotation = new Rotation2d();
+    /* ######################################################################## */
+    /* # Mirroring helpers (left side autos <-> right side autos)             # */
+    /* ######################################################################## */
+
+    private static Pose2d mirrorPose(Pose2d pose) {
+        return new Pose2d(pose.getX(), FieldConstants.fieldWidth - pose.getY(), pose.getRotation().unaryMinus());
+    }
+
+    private static ChassisSpeeds mirrorSpeeds(ChassisSpeeds speeds) {
+        return new ChassisSpeeds(speeds.vxMetersPerSecond, -speeds.vyMetersPerSecond, -speeds.omegaRadiansPerSecond);
     }
 
     @Override
@@ -223,9 +305,14 @@ public class DriveSubsystem extends SubsystemBase {
         if (gyroInputs.connected) {
             rawGyroRotation = gyroInputs.yawPosition;
         }
+
+        elastic.updateField(getPose()); // Update the robot's pose on Elastic
     }
 
-    /* SYSID */
+    /* ######################################################################## */
+    /* # SysId                                                                # */
+    /* ######################################################################## */
+
     private void runTranslationCharacterization(double volts) {
         for (Module module : modules) {
             module.runTranslationCharacterization(volts);
@@ -269,13 +356,18 @@ public class DriveSubsystem extends SubsystemBase {
         }
 
         /** Field-oriented teleop driving */
-        public TeleopDriveCommand driveTeleop(DoubleSupplier xSupplier, DoubleSupplier ySupplier, DoubleSupplier omegaSupplier, boolean useSpeedScaling) {
-            return new TeleopDriveCommand(drive, drive::driveCLFO, xSupplier, ySupplier, omegaSupplier, useSpeedScaling);
+        public TeleopDriveCommand teleopDrive(DoubleSupplier xSupplier, DoubleSupplier ySupplier, DoubleSupplier omegaSupplier) {
+            return new TeleopDriveCommand(drive, xSupplier, ySupplier, omegaSupplier);
+        }
+
+        /** Follows a PathPlanner path */
+        public Command followPath(PathPlannerPath path) {
+            return AutoBuilder.followPath(path);
         }
 
         /** Drives robot-relative at a fixed speed for a set time, then stops. Useful as a simple auton */
         public Command driveForTime(ChassisSpeeds robotRelativeSpeeds, double seconds) {
-            return Commands.run(() -> drive.driveCLCO(robotRelativeSpeeds), drive)
+            return Commands.run(() -> drive.driveCO(robotRelativeSpeeds), drive)
                 .withTimeout(seconds)
                 .finallyDo(drive::stop);
         }

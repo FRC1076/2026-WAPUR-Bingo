@@ -7,7 +7,7 @@
 
 package frc.robot.subsystems.drive;
 
-import static frc.robot.Constants.DriveConstants.odometryFrequencyHz;
+import static frc.robot.subsystems.drive.DriveConstants.kOdometryUpdateFrequency;
 
 import java.util.ArrayList;
 import java.util.Collection;
@@ -53,7 +53,7 @@ public class OdometryThread {
 
     public void start() {
         if (!started) {
-            notifier.startPeriodic(1.0 / odometryFrequencyHz);
+            notifier.startPeriodic(1.0 / kOdometryUpdateFrequency);
             started = true;
         }
     }
