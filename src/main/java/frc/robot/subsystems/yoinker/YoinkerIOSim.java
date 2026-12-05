@@ -2,7 +2,7 @@
 // You may use, distribute, and modify this software under the terms of
 // the license found in the root directory of this project
 
-package frc.robot.subsystems.arm;
+package frc.robot.subsystems.yoinker;
 
 import edu.wpi.first.math.MathUtil;
 import edu.wpi.first.math.controller.ArmFeedforward;
@@ -10,28 +10,28 @@ import edu.wpi.first.math.controller.ProfiledPIDController;
 import edu.wpi.first.math.system.plant.DCMotor;
 import edu.wpi.first.math.trajectory.TrapezoidProfile;
 import edu.wpi.first.wpilibj.simulation.SingleJointedArmSim;
-import frc.robot.subsystems.arm.ArmConstants.ArmSimConstants;
+import frc.robot.subsystems.yoinker.YoinkerConstants.YoinkerSimConstants;
 
-/** Physics sim of the arm. Uses a profiled PID on the RIO to act like the Spark MAX's MAXMotion */
-public class ArmIOSim implements ArmIO {
-    private final SingleJointedArmSim m_armSim = new SingleJointedArmSim(
+/** Physics sim of the yoinker. Uses a profiled PID on the RIO to act like the Spark MAX's MAXMotion */
+public class YoinkerIOSim implements YoinkerIO {
+    private final SingleJointedArmSim m_yoinkerSim = new SingleJointedArmSim(
         DCMotor.getNEO(1),
-        ArmConstants.kGearRatio,
-        SingleJointedArmSim.estimateMOI(ArmSimConstants.kArmLengthMeters, ArmSimConstants.kArmMassKg),
-        ArmSimConstants.kArmLengthMeters,
-        ArmConstants.kMinArmAngleRadians,
-        ArmConstants.kMaxArmAngleRadians,
+        YoinkerConstants.kGearRatio,
+        SingleJointedArmSim.estimateMOI(YoinkerSimConstants.kYoinkerLengthMeters, YoinkerSimConstants.kYoinkerMassKg),
+        YoinkerSimConstants.kYoinkerLengthMeters,
+        YoinkerConstants.kMinYoinkerAngleRadians,
+        YoinkerConstants.kMaxYoinkerAngleRadians,
         true,
-        ArmConstants.kStartingAngleRadians
+        YoinkerConstants.kStartingAngleRadians
     );
 
     private final ProfiledPIDController m_controller = new ProfiledPIDController(
-        ArmSimConstants.kP,
-        ArmSimConstants.kI,
-        ArmSimConstants.kD,
-        new TrapezoidProfile.Constraints(ArmConstants.kCruiseVelocity, ArmConstants.kMaxAccel)
+        YoinkerSimConstants.kP,
+        YoinkerSimConstants.kI,
+        YoinkerSimConstants.kD,
+        new TrapezoidProfile.Constraints(YoinkerConstants.kCruiseVelocity, YoinkerConstants.kMaxAccel)
     );
-    private final ArmFeedforward m_feedforward = new ArmFeedforward(0, ArmSimConstants.kG, 0);
+    private final ArmFeedforward m_feedforward = new ArmFeedforward(0, YoinkerSimConstants.kG, 0);
 
     private boolean closedLoop = false;
     private double appliedVolts = 0;
@@ -46,7 +46,7 @@ public class ArmIOSim implements ArmIO {
     @Override
     public void setPosition(double radians) {
         if (!closedLoop) {
-            m_controller.reset(getAngle(), m_armSim.getVelocityRadPerSec());
+            m_controller.reset(getAngle(), m_yoinkerSim.getVelocityRadPerSec());
         }
         closedLoop = true;
         m_controller.setGoal(radians);
@@ -54,27 +54,27 @@ public class ArmIOSim implements ArmIO {
 
     @Override
     public void rezero(double radians) {
-        angleOffsetRadians = radians - m_armSim.getAngleRads();
+        angleOffsetRadians = radians - m_yoinkerSim.getAngleRads();
     }
 
     private double getAngle() {
-        return m_armSim.getAngleRads() + angleOffsetRadians;
+        return m_yoinkerSim.getAngleRads() + angleOffsetRadians;
     }
 
     @Override
-    public void updateInputs(ArmIOInputs inputs) {
+    public void updateInputs(YoinkerIOInputs inputs) {
         if (closedLoop) {
             double pidVolts = m_controller.calculate(getAngle());
             appliedVolts = pidVolts + m_feedforward.calculate(m_controller.getSetpoint().position, 0);
         }
 
         appliedVolts = MathUtil.clamp(appliedVolts, -12, 12);
-        m_armSim.setInputVoltage(appliedVolts);
-        m_armSim.update(0.02);
+        m_yoinkerSim.setInputVoltage(appliedVolts);
+        m_yoinkerSim.update(0.02);
 
         inputs.appliedVolts = appliedVolts;
-        inputs.currentAmps = Math.abs(m_armSim.getCurrentDrawAmps());
+        inputs.currentAmps = Math.abs(m_yoinkerSim.getCurrentDrawAmps());
         inputs.angleRadians = getAngle();
-        inputs.velocityRadiansPerSecond = m_armSim.getVelocityRadPerSec();
+        inputs.velocityRadiansPerSecond = m_yoinkerSim.getVelocityRadPerSec();
     }
 }
