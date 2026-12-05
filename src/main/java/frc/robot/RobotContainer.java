@@ -13,11 +13,11 @@ import frc.robot.Constants.SystemConstants;
 import frc.robot.Constants.SystemConstants.RobotMode;
 import frc.robot.commands.drive.TeleopDriveCommand;
 import frc.robot.subsystems.Elastic;
-import frc.robot.subsystems.arm.ArmConstants;
-import frc.robot.subsystems.arm.ArmIODisabled;
-import frc.robot.subsystems.arm.ArmIOSim;
-import frc.robot.subsystems.arm.ArmIOSparkMax;
-import frc.robot.subsystems.arm.ArmSubsystem;
+import frc.robot.subsystems.yoinker.YoinkerConstants;
+import frc.robot.subsystems.yoinker.YoinkerIODisabled;
+import frc.robot.subsystems.yoinker.YoinkerIOSim;
+import frc.robot.subsystems.yoinker.YoinkerIOSparkMax;
+import frc.robot.subsystems.yoinker.YoinkerSubsystem;
 import frc.robot.subsystems.drive.DriveSubsystem;
 import frc.robot.subsystems.drive.GyroIODisabled;
 import frc.robot.subsystems.drive.GyroIONavX;
@@ -53,7 +53,7 @@ public class RobotContainer {
     // The robot's subsystems and commands are defined here...
     private final DriveSubsystem m_drive;
     private final GrabberSubsystem m_grabber;
-    private final ArmSubsystem m_arm;
+    private final YoinkerSubsystem m_yoinker;
 
     private final Elastic m_elastic;
 
@@ -81,9 +81,9 @@ public class RobotContainer {
                 m_elastic
             );
             m_grabber = new GrabberSubsystem(new GrabberIOSparkMax());
-            // Arm is disabled for now. Swap back to ArmIOSparkMax to turn it on
-            // m_arm = new ArmSubsystem(new ArmIOSparkMax());
-            m_arm = new ArmSubsystem(new ArmIODisabled());
+            // Yoinker is disabled for now. Swap back to YoinkerIOSparkMax to turn it on
+            // m_yoinker = new YoinkerSubsystem(new YoinkerIOSparkMax());
+            m_yoinker = new YoinkerSubsystem(new YoinkerIODisabled());
         } else if (SystemConstants.kMode == RobotMode.REPLAY) {
             // Replaying a log. The IO layers don't do anything, the log provides the inputs
             m_drive = new DriveSubsystem(
@@ -93,7 +93,7 @@ public class RobotContainer {
                 m_elastic
             );
             m_grabber = new GrabberSubsystem(new GrabberIODisabled());
-            m_arm = new ArmSubsystem(new ArmIODisabled());
+            m_yoinker = new YoinkerSubsystem(new YoinkerIODisabled());
         } else {
             // The robot is not real. Use the disabled or simulation IO layers
             m_drive = new DriveSubsystem(
@@ -103,7 +103,7 @@ public class RobotContainer {
                 m_elastic
             );
             m_grabber = new GrabberSubsystem(new GrabberIODisabled());
-            m_arm = new ArmSubsystem(new ArmIOSim());
+            m_yoinker = new YoinkerSubsystem(new YoinkerIOSim());
         }
 
         registerNamedCommands();
@@ -167,16 +167,83 @@ public class RobotContainer {
         m_driverController.rightTrigger()
             .whileTrue(m_grabber.outtake());
     }
+<<<<<<< HEAD
+=======
+
+    /** Bind triggers on operator controller to commands. Not used in test mode (see configureTestBindings) */
+    private void configureOperatorBindings() {
+        Trigger notTest = new Trigger(DriverStation::isTest).negate();
+
+        // Run grabber in
+        notTest.and(m_operatorController.a())
+            .whileTrue(m_grabber.runVoltage(GrabberConstants.kIntakeVolts))
+            .onFalse(m_grabber.stop());
+
+        // Run grabber out
+        notTest.and(m_operatorController.b())
+            .whileTrue(m_grabber.runVoltage(GrabberConstants.kOuttakeVolts))
+            .onFalse(m_grabber.stop());
+
+        // Yoinker to stowed (0 degrees): X
+        notTest.and(m_operatorController.x())
+            .onTrue(m_yoinker.stow());
+
+        // Yoinker straight up (90 degrees): Y
+        notTest.and(m_operatorController.y())
+            .onTrue(m_yoinker.raise());
+
+        // Manual yoinker control: right stick up / down (stick up is negative Y). Holds position when released
+        notTest.and(m_operatorController.rightActive())
+            .whileTrue(m_yoinker.runVoltage(() -> -m_operatorController.getRightY() * YoinkerConstants.kMaxOperatorControlVolts))
+            .onFalse(m_yoinker.holdPosition());
+
+        // Re-zero the yoinker encoder: Back. Only press with the yoinker resting on its bottom stop!
+        m_operatorController.back()
+            .onTrue(m_yoinker.rezeroYoinker().ignoringDisable(true));
+    }
+
+    /**
+     * Test-mode only bindings on the operator controller, for SysId characterization.
+     * Run each routine once, in this order, then load the log into SysId.
+     * A / B = quasistatic forward / reverse, X / Y = dynamic forward / reverse.
+     * Hold LB to run the drivetrain's spin (turn motor) routines instead of the translation ones.
+     * Hold RB to run the yoinker's routines. Start with the yoinker stowed; it stops itself at 0 and 90 degrees.
+     * Releasing the button stops the routine.
+     */
+    private void configureTestBindings() {
+        Trigger test = new Trigger(DriverStation::isTest);
+        Trigger yoinker = m_operatorController.rightBumper();
+        Trigger spin = m_operatorController.leftBumper().and(yoinker.negate());
+        Trigger translation = spin.negate().and(yoinker.negate());
+        var drive = m_drive.CommandBuilder;
+
+        test.and(translation).and(m_operatorController.a()).whileTrue(drive.sysIdQuasistaticTranslation(Direction.kForward));
+        test.and(translation).and(m_operatorController.b()).whileTrue(drive.sysIdQuasistaticTranslation(Direction.kReverse));
+        test.and(translation).and(m_operatorController.x()).whileTrue(drive.sysIdDynamicTranslation(Direction.kForward));
+        test.and(translation).and(m_operatorController.y()).whileTrue(drive.sysIdDynamicTranslation(Direction.kReverse));
+
+        test.and(spin).and(m_operatorController.a()).whileTrue(drive.sysIdQuasistaticSpin(Direction.kForward));
+        test.and(spin).and(m_operatorController.b()).whileTrue(drive.sysIdQuasistaticSpin(Direction.kReverse));
+        test.and(spin).and(m_operatorController.x()).whileTrue(drive.sysIdDynamicSpin(Direction.kForward));
+        test.and(spin).and(m_operatorController.y()).whileTrue(drive.sysIdDynamicSpin(Direction.kReverse));
+
+        test.and(yoinker).and(m_operatorController.a()).whileTrue(m_yoinker.sysIdQuasistatic(Direction.kForward));
+        test.and(yoinker).and(m_operatorController.b()).whileTrue(m_yoinker.sysIdQuasistatic(Direction.kReverse));
+        test.and(yoinker).and(m_operatorController.x()).whileTrue(m_yoinker.sysIdDynamic(Direction.kForward));
+        test.and(yoinker).and(m_operatorController.y()).whileTrue(m_yoinker.sysIdDynamic(Direction.kReverse));
+    }
+
+>>>>>>> 39834dac6b68632078e9807577e57c772fda289c
     /** Called from Robot.disabledInit. Stops every mechanism so nothing restarts on enable. */
     public void onDisable() {
         m_grabber.stopNow();
-        m_arm.stopNow();
+        m_yoinker.stopNow();
     }
 
     /** Called when the robot is enabled (auto, teleop or test) */
     public void onEnable() {
         m_grabber.stopNow();
-        m_arm.holdCurrentPosition(); // Hold the arm where it is instead of jumping to an old target
+        m_yoinker.holdCurrentPosition(); // Hold the yoinker where it is instead of jumping to an old target
     }
 
     /**
@@ -193,8 +260,8 @@ public class RobotContainer {
         NamedCommands.registerCommand("Intake", m_grabber.applyVoltage(GrabberConstants.kIntakeVolts));
         NamedCommands.registerCommand("Outtake", m_grabber.applyVoltage(GrabberConstants.kOuttakeVolts));
         NamedCommands.registerCommand("Stop Grabber", m_grabber.stop());
-        NamedCommands.registerCommand("Arm Stow", m_arm.goToPosition(ArmConstants.kStowedAngleRadians));
-        NamedCommands.registerCommand("Arm Up", m_arm.goToPosition(ArmConstants.kUpAngleRadians));
+        NamedCommands.registerCommand("Yoinker Stow", m_yoinker.goToPosition(YoinkerConstants.kStowedAngleRadians));
+        NamedCommands.registerCommand("Yoinker Up", m_yoinker.goToPosition(YoinkerConstants.kUpAngleRadians));
     }
 
     /** Command to raise thread priority */

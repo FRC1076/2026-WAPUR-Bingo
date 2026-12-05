@@ -2,12 +2,12 @@
 // You may use, distribute, and modify this software under the terms of
 // the license found in the root directory of this project
 
-package frc.robot.subsystems.arm;
+package frc.robot.subsystems.yoinker;
 
 /** Fake IO layer used when the robot isn't real (replay). Doesn't touch any hardware. */
-public class ArmIODisabled implements ArmIO {
+public class YoinkerIODisabled implements YoinkerIO {
     private double appliedVoltage = 0;
-    private double positionTargetRadians = ArmConstants.kStartingAngleRadians;
+    private double positionTargetRadians = YoinkerConstants.kStartingAngleRadians;
 
     @Override
     public void setVoltage(double volts) {
@@ -25,7 +25,7 @@ public class ArmIODisabled implements ArmIO {
     }
 
     @Override
-    public void updateInputs(ArmIOInputs inputs) {
+    public void updateInputs(YoinkerIOInputs inputs) {
         inputs.appliedVolts = appliedVoltage;
         inputs.angleRadians = positionTargetRadians;
     }
