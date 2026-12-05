@@ -79,14 +79,16 @@ public class RobotContainer {
             // The robot is real! Use the real IO layers
             m_drive = new DriveSubsystem(
                 new GyroIONavX(),
-                // new ModuleIOHardware(ModuleConfig.FrontLeft), // Dead wheel
-                new ModuleIOHardware(ModuleConfig.FrontRight),
-                new ModuleIOHardware(ModuleConfig.RearLeft),
-                // new ModuleIOHardware(ModuleConfig.RearRight), // Dead wheel
+                new ModuleIOHardware(ModuleConfig.FrontLeft),
+                // new ModuleIOHardware(ModuleConfig.FrontRight), // Dead wheel
+                // new ModuleIOHardware(ModuleConfig.RearLeft), // Dead wheel
+                new ModuleIOHardware(ModuleConfig.RearRight),
                 m_elastic
             );
             m_grabber = new GrabberSubsystem(new GrabberIOSparkMax());
-            m_arm = new ArmSubsystem(new ArmIOSparkMax());
+            // Arm is disabled for now. Swap back to ArmIOSparkMax to turn it on
+            // m_arm = new ArmSubsystem(new ArmIOSparkMax());
+            m_arm = new ArmSubsystem(new ArmIODisabled());
         } else if (SystemConstants.kMode == RobotMode.REPLAY) {
             // Replaying a log. The IO layers don't do anything, the log provides the inputs
             m_drive = new DriveSubsystem(

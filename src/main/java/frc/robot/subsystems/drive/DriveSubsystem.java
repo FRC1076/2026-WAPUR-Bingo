@@ -44,17 +44,15 @@ import com.pathplanner.lib.path.PathPlannerPath;
 public class DriveSubsystem extends SubsystemBase {
     private final GyroIO gyroIO;
     private final GyroIOInputsAutoLogged gyroInputs = new GyroIOInputsAutoLogged();
-    // Bingo only has two swerve modules (front right and rear left); the other corners are dead wheels
-    private final Module[] modules = new Module[moduleTranslations.length]; // FR, RL
+    // Bingo only has two swerve modules (front left and rear right); the other corners are dead wheels
+    private final Module[] modules = new Module[moduleTranslations.length]; // FL, RR
     private final Elastic elastic;
 
     private final SwerveDriveKinematics kinematics = new SwerveDriveKinematics(moduleTranslations);
     private Rotation2d rawGyroRotation = new Rotation2d();
     private final SwerveModulePosition[] lastModulePositions = new SwerveModulePosition[] {
-        // new SwerveModulePosition(), // FrontLeft (dead wheel)
-        new SwerveModulePosition(),
-        new SwerveModulePosition(),
-        // new SwerveModulePosition()  // RearRight (dead wheel)
+        new SwerveModulePosition(), // FrontLeft
+        new SwerveModulePosition()  // RearRight
     }; // For delta tracking
 
     private final SwerveDrivePoseEstimator poseEstimator =
@@ -67,18 +65,18 @@ public class DriveSubsystem extends SubsystemBase {
 
     public DriveSubsystem(
         GyroIO gyroIO,
-        // ModuleIO FLModuleIO, // Dead wheel on Bingo
-        ModuleIO FRModuleIO,
-        ModuleIO RLModuleIO,
-        // ModuleIO RRModuleIO  // Dead wheel on Bingo
+        ModuleIO FLModuleIO,
+        // ModuleIO FRModuleIO, // Dead wheel on Bingo
+        // ModuleIO RLModuleIO, // Dead wheel on Bingo
+        ModuleIO RRModuleIO,
         Elastic elastic
     ) {
         this.gyroIO = gyroIO;
         this.elastic = elastic;
-        // modules[0] = new Module(FLModuleIO, "FrontLeft");
-        modules[0] = new Module(FRModuleIO, "FrontRight");
-        modules[1] = new Module(RLModuleIO, "RearLeft");
-        // modules[3] = new Module(RRModuleIO, "RearRight");
+        modules[0] = new Module(FLModuleIO, "FrontLeft");
+        // modules[?] = new Module(FRModuleIO, "FrontRight");
+        // modules[?] = new Module(RLModuleIO, "RearLeft");
+        modules[1] = new Module(RRModuleIO, "RearRight");
 
         OdometryThread.getInstance().start();
 

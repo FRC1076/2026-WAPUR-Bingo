@@ -16,13 +16,13 @@ public class DriveConstants {
     public static final double wheelBase = Units.inchesToMeters(27.5);
     public static final double trackWidth = Units.inchesToMeters(27.5);
 
-    /** Module positions relative to robot center. Bingo only has swerve modules on the front right
-     *  and rear left; the other two corners are dead wheels. Order must match DriveSubsystem: FR, RL */
+    /** Module positions relative to robot center. Bingo only has swerve modules on the front left
+     *  and rear right; the other two corners are dead wheels. Order must match DriveSubsystem: FL, RR */
     public static final Translation2d[] moduleTranslations = new Translation2d[] {
-        // new Translation2d(wheelBase / 2.0, trackWidth / 2.0),   // FrontLeft (dead wheel)
-        new Translation2d(wheelBase / 2.0, -trackWidth / 2.0),      // FrontRight
-        new Translation2d(-wheelBase / 2.0, trackWidth / 2.0),      // RearLeft
-        // new Translation2d(-wheelBase / 2.0, -trackWidth / 2.0)  // RearRight (dead wheel)
+        new Translation2d(wheelBase / 2.0, trackWidth / 2.0),       // FrontLeft
+        // new Translation2d(wheelBase / 2.0, -trackWidth / 2.0),  // FrontRight (dead wheel)
+        // new Translation2d(-wheelBase / 2.0, trackWidth / 2.0),  // RearLeft (dead wheel)
+        new Translation2d(-wheelBase / 2.0, -trackWidth / 2.0)      // RearRight
     };
 
     public static class DriverControlConstants {
@@ -94,10 +94,10 @@ public class DriveConstants {
 
         /** CAN IDs and CANcoder offsets for each module. Offsets are copied from 2025-WAPUR; re-zero them on Bingo. */
         public static enum ModuleConfig {
-            // FrontLeft(1, 11, 21, -0.026123046875), // Dead wheel on Bingo
-            FrontRight(2, 12, 22, -0.426513671875),
-            RearLeft(4, 14, 24, 0.0927734375);
-            // RearRight(3, 13, 23, 0.0712890625); // Dead wheel on Bingo
+            FrontLeft(1, 11, 21, -0.026123046875),
+            // FrontRight(2, 12, 22, -0.426513671875), // Dead wheel on Bingo
+            // RearLeft(4, 14, 24, 0.0927734375), // Dead wheel on Bingo
+            RearRight(3, 13, 23, 0.0712890625);
 
             public final int DrivePort;
             public final int TurnPort;
