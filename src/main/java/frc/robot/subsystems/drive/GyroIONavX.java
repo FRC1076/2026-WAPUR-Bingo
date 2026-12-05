@@ -7,8 +7,8 @@
 
 package frc.robot.subsystems.drive;
 
-import static frc.robot.Constants.DriveConstants.odometryFrequencyHz;
-import static frc.robot.Constants.DriveConstants.GyroConstants.kNavXUpsideDown;
+import static frc.robot.subsystems.drive.DriveConstants.kOdometryUpdateFrequency;
+import static frc.robot.subsystems.drive.DriveConstants.GyroConstants.kNavXUpsideDown;
 
 import java.util.ArrayList;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -21,7 +21,7 @@ import edu.wpi.first.math.util.Units;
 
 /** IO implementation for a NavX plugged into the roboRIO MXP port. */
 public class GyroIONavX implements GyroIO {
-    private final AHRS navX = new AHRS(NavXComType.kMXP_SPI, (byte) odometryFrequencyHz);
+    private final AHRS navX = new AHRS(NavXComType.kMXP_SPI, (byte) kOdometryUpdateFrequency);
     private final ConcurrentLinkedQueue<Double> yawPositionQueue;
     private final ConcurrentLinkedQueue<Long> yawTimestampQueue;
 

@@ -8,25 +8,35 @@
 
 package frc.robot;
 
-import frc.robot.Constants.DriveConstants;
-import frc.robot.Constants.GameConstants;
 import frc.robot.Constants.OIConstants;
 import frc.robot.Constants.SystemConstants;
-import frc.robot.Constants.DriveConstants.ModuleConstants.ModuleConfig;
 import frc.robot.Constants.SystemConstants.RobotMode;
 import frc.robot.commands.drive.TeleopDriveCommand;
 import frc.robot.subsystems.Elastic;
+import frc.robot.subsystems.arm.ArmConstants;
+import frc.robot.subsystems.arm.ArmIODisabled;
+import frc.robot.subsystems.arm.ArmIOSim;
+import frc.robot.subsystems.arm.ArmIOSparkMax;
+import frc.robot.subsystems.arm.ArmSubsystem;
 import frc.robot.subsystems.drive.DriveSubsystem;
 import frc.robot.subsystems.drive.GyroIODisabled;
 import frc.robot.subsystems.drive.GyroIONavX;
 import frc.robot.subsystems.drive.ModuleIODisabled;
 import frc.robot.subsystems.drive.ModuleIOHardware;
 import frc.robot.subsystems.drive.ModuleIOSim;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.ModuleConfig;
+import frc.robot.subsystems.grabber.GrabberConstants;
+import frc.robot.subsystems.grabber.GrabberIODisabled;
+import frc.robot.subsystems.grabber.GrabberIOSparkMax;
+import frc.robot.subsystems.grabber.GrabberSubsystem;
 import lib.hardware.hid.SamuraiXboxController;
 
+import com.pathplanner.lib.auto.NamedCommands;
+
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.wpilibj.RobotBase;
+import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj.DriverStation.Alliance;
+import edu.wpi.first.wpilibj.RobotBase;
 import edu.wpi.first.wpilibj.Threads;
 import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
@@ -41,13 +51,15 @@ import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine.Direction;
  * subsystems, commands, and trigger mappings) should be declared here.
  */
 public class RobotContainer {
-    // Subsystems
+    // The robot's subsystems and commands are defined here...
     private final DriveSubsystem m_drive;
+    private final GrabberSubsystem m_grabber;
+    private final ArmSubsystem m_arm;
 
     private final Elastic m_elastic;
 
-    // Drive command
-    private final TeleopDriveCommand m_driveCommand;
+    // Command for the driver
+    private final TeleopDriveCommand teleopDriveCommand;
 
     // Controllers
     private final SamuraiXboxController m_driverController =
@@ -61,67 +73,71 @@ public class RobotContainer {
 
     /** The container for the robot. Contains subsystems, OI devices, and commands. */
     public RobotContainer() {
-        switch (getEffectiveMode()) {
-            case REAL:
-                m_drive = new DriveSubsystem(
-                    new GyroIONavX(),
-                    // new ModuleIOHardware(ModuleConfig.FrontLeft), // Dead wheel
-                    new ModuleIOHardware(ModuleConfig.FrontRight),
-                    new ModuleIOHardware(ModuleConfig.RearLeft)
-                    // new ModuleIOHardware(ModuleConfig.RearRight)  // Dead wheel
-                );
-                break;
-            case SIM:
-                m_drive = new DriveSubsystem(
-                    new GyroIODisabled(),
-                    new ModuleIOSim(),
-                    new ModuleIOSim()
-                );
-                break;
-            case REAL_NO_DRIVETRAIN:
-            case REPLAY:
-            default:
-                m_drive = new DriveSubsystem(
-                    new GyroIODisabled(),
-                    new ModuleIODisabled(),
-                    new ModuleIODisabled()
-                );
-                break;
+        m_elastic = new Elastic();
+
+        if (SystemConstants.kMode == RobotMode.REAL && RobotBase.isReal()) {
+            // The robot is real! Use the real IO layers
+            m_drive = new DriveSubsystem(
+                new GyroIONavX(),
+                // new ModuleIOHardware(ModuleConfig.FrontLeft), // Dead wheel
+                new ModuleIOHardware(ModuleConfig.FrontRight),
+                new ModuleIOHardware(ModuleConfig.RearLeft),
+                // new ModuleIOHardware(ModuleConfig.RearRight), // Dead wheel
+                m_elastic
+            );
+            m_grabber = new GrabberSubsystem(new GrabberIOSparkMax());
+            m_arm = new ArmSubsystem(new ArmIOSparkMax());
+        } else if (SystemConstants.kMode == RobotMode.REPLAY) {
+            // Replaying a log. The IO layers don't do anything, the log provides the inputs
+            m_drive = new DriveSubsystem(
+                new GyroIODisabled(),
+                new ModuleIODisabled(),
+                new ModuleIODisabled(),
+                m_elastic
+            );
+            m_grabber = new GrabberSubsystem(new GrabberIODisabled());
+            m_arm = new ArmSubsystem(new ArmIODisabled());
+        } else {
+            // The robot is not real. Use the disabled or simulation IO layers
+            m_drive = new DriveSubsystem(
+                new GyroIODisabled(),
+                new ModuleIOSim(),
+                new ModuleIOSim(),
+                m_elastic
+            );
+            m_grabber = new GrabberSubsystem(new GrabberIODisabled());
+            m_arm = new ArmSubsystem(new ArmIOSim());
         }
 
-        // Must be created after the DriveSubsystem configures PathPlanner's AutoBuilder
-        m_elastic = new Elastic();
-        m_elastic.buildAutoChooser();
+        registerNamedCommands();
+        m_drive.configureAutoBuilder();
+
+        // Simple non-PathPlanner auto
         m_elastic.addAutoOption("Drive Forward 2s",
             m_drive.CommandBuilder.driveForTime(new ChassisSpeeds(1.0, 0.0, 0.0), 2.0));
+
+        // Joystick up is negative Y, so negate everything:
+        // left stick forward -> +X (forward), left stick left -> +Y (left), right stick left -> +omega (counterclockwise)
+        teleopDriveCommand = m_drive.CommandBuilder.teleopDrive(
+            () -> -m_driverController.getLeftY(),
+            () -> -m_driverController.getLeftX(),
+            () -> -m_driverController.getRightX()
+        );
 
         // Set the alliance color
         setAlliance(m_elastic.getSelectedTeamColor());
 
-        // Default drive command. Joystick up is negative Y, so negate everything:
-        // left stick forward -> +X (forward), left stick left -> +Y (left), right stick left -> +omega (CCW)
-        m_driveCommand = m_drive.CommandBuilder.driveTeleop(
-            () -> -m_driverController.getLeftY(),
-            () -> -m_driverController.getLeftX(),
-            () -> -m_driverController.getRightX(),
-            DriveConstants.useSpeedScaling
-        );
-        m_drive.setDefaultCommand(m_driveCommand);
-
+        // Configure the trigger bindings
         configureBindings();
+
         configureDriverBindings();
+
         configureOperatorBindings();
+
+        configureTestBindings();
     }
 
-    /** In simulation, REAL mode falls back to SIM so the code runs on a laptop without hardware */
-    private static RobotMode getEffectiveMode() {
-        if (RobotBase.isSimulation() && SystemConstants.kMode != RobotMode.REPLAY) {
-            return RobotMode.SIM;
-        }
-        return SystemConstants.kMode;
-    }
-
-    /** Bindings that aren't on a controller */
+    /** Use this method to define bindings that are not tied to a specific controller */
     private void configureBindings() {
         // Update alliance from Elastic
         new Trigger(() -> m_elastic.getSelectedTeamColor() == Alliance.Blue)
@@ -132,36 +148,106 @@ public class RobotContainer {
 
     /** Bind triggers on driver controller to commands */
     private void configureDriverBindings() {
-        // Re-zero gyro: face the robot away from the driver and press start
-        m_driverController.start()
-            .onTrue(Commands.runOnce(m_drive::rezeroGyro).ignoringDisable(true));
+        m_drive.setDefaultCommand(teleopDriveCommand);
 
-        // Clutches (slow mode)
+        // Reset gyro: Start. Face the robot away from the driver first!
+        m_driverController.start()
+            .onTrue(Commands.runOnce(() -> m_drive.resetHeading()).ignoringDisable(true));
+
+        // Single clutch (slow mode): LB (held)
         m_driverController.leftBumper()
-            .whileTrue(m_driveCommand.applySingleClutch());
+            .whileTrue(teleopDriveCommand.applySingleClutch());
+
+        // Double clutch (slower mode): RB (held)
         m_driverController.rightBumper()
-            .whileTrue(m_driveCommand.applyDoubleClutch());
+            .whileTrue(teleopDriveCommand.applyDoubleClutch());
+
+        // Brake: left or right stick pressed in (held)
+        m_driverController.leftStick().or(m_driverController.rightStick())
+            .whileTrue(teleopDriveCommand.applySwerveBrake());
+
+        // Grabber intake: LT (held)
+        m_driverController.leftTrigger()
+            .whileTrue(m_grabber.intake());
+
+        // Grabber outtake: RT (held)
+        m_driverController.rightTrigger()
+            .whileTrue(m_grabber.outtake());
     }
 
-    /** Bind triggers on operator controller to commands */
+    /** Bind triggers on operator controller to commands. Not used in test mode (see configureTestBindings) */
     private void configureOperatorBindings() {
-        switch (OIConstants.kOperatorControllerState) {
-            case DRIVETRAIN_SYSID_TRANS:
-                m_operatorController.a().whileTrue(m_drive.CommandBuilder.sysIdQuasistaticTranslation(Direction.kForward));
-                m_operatorController.b().whileTrue(m_drive.CommandBuilder.sysIdQuasistaticTranslation(Direction.kReverse));
-                m_operatorController.x().whileTrue(m_drive.CommandBuilder.sysIdDynamicTranslation(Direction.kForward));
-                m_operatorController.y().whileTrue(m_drive.CommandBuilder.sysIdDynamicTranslation(Direction.kReverse));
-                break;
-            case DRIVETRAIN_SYSID_SPIN:
-                m_operatorController.a().whileTrue(m_drive.CommandBuilder.sysIdQuasistaticSpin(Direction.kForward));
-                m_operatorController.b().whileTrue(m_drive.CommandBuilder.sysIdQuasistaticSpin(Direction.kReverse));
-                m_operatorController.x().whileTrue(m_drive.CommandBuilder.sysIdDynamicSpin(Direction.kForward));
-                m_operatorController.y().whileTrue(m_drive.CommandBuilder.sysIdDynamicSpin(Direction.kReverse));
-                break;
-            case NOTHING:
-            default:
-                break;
-        }
+        Trigger notTest = new Trigger(DriverStation::isTest).negate();
+
+        // Run grabber in
+        notTest.and(m_operatorController.a())
+            .whileTrue(m_grabber.runVoltage(GrabberConstants.kIntakeVolts))
+            .onFalse(m_grabber.stop());
+
+        // Run grabber out
+        notTest.and(m_operatorController.b())
+            .whileTrue(m_grabber.runVoltage(GrabberConstants.kOuttakeVolts))
+            .onFalse(m_grabber.stop());
+
+        // Arm to stowed (0 degrees): X
+        notTest.and(m_operatorController.x())
+            .onTrue(m_arm.stow());
+
+        // Arm straight up (90 degrees): Y
+        notTest.and(m_operatorController.y())
+            .onTrue(m_arm.raise());
+
+        // Manual arm control: right stick up / down (stick up is negative Y). Holds position when released
+        notTest.and(m_operatorController.rightActive())
+            .whileTrue(m_arm.runVoltage(() -> -m_operatorController.getRightY() * ArmConstants.kMaxOperatorControlVolts))
+            .onFalse(m_arm.holdPosition());
+
+        // Re-zero the arm encoder: Back. Only press with the arm resting on its bottom stop!
+        m_operatorController.back()
+            .onTrue(m_arm.rezeroArm().ignoringDisable(true));
+    }
+
+    /**
+     * Test-mode only bindings on the operator controller, for SysId characterization.
+     * Run each routine once, in this order, then load the log into SysId.
+     * A / B = quasistatic forward / reverse, X / Y = dynamic forward / reverse.
+     * Hold LB to run the drivetrain's spin (turn motor) routines instead of the translation ones.
+     * Hold RB to run the arm's routines. Start with the arm stowed; it stops itself at 0 and 90 degrees.
+     * Releasing the button stops the routine.
+     */
+    private void configureTestBindings() {
+        Trigger test = new Trigger(DriverStation::isTest);
+        Trigger arm = m_operatorController.rightBumper();
+        Trigger spin = m_operatorController.leftBumper().and(arm.negate());
+        Trigger translation = spin.negate().and(arm.negate());
+        var drive = m_drive.CommandBuilder;
+
+        test.and(translation).and(m_operatorController.a()).whileTrue(drive.sysIdQuasistaticTranslation(Direction.kForward));
+        test.and(translation).and(m_operatorController.b()).whileTrue(drive.sysIdQuasistaticTranslation(Direction.kReverse));
+        test.and(translation).and(m_operatorController.x()).whileTrue(drive.sysIdDynamicTranslation(Direction.kForward));
+        test.and(translation).and(m_operatorController.y()).whileTrue(drive.sysIdDynamicTranslation(Direction.kReverse));
+
+        test.and(spin).and(m_operatorController.a()).whileTrue(drive.sysIdQuasistaticSpin(Direction.kForward));
+        test.and(spin).and(m_operatorController.b()).whileTrue(drive.sysIdQuasistaticSpin(Direction.kReverse));
+        test.and(spin).and(m_operatorController.x()).whileTrue(drive.sysIdDynamicSpin(Direction.kForward));
+        test.and(spin).and(m_operatorController.y()).whileTrue(drive.sysIdDynamicSpin(Direction.kReverse));
+
+        test.and(arm).and(m_operatorController.a()).whileTrue(m_arm.sysIdQuasistatic(Direction.kForward));
+        test.and(arm).and(m_operatorController.b()).whileTrue(m_arm.sysIdQuasistatic(Direction.kReverse));
+        test.and(arm).and(m_operatorController.x()).whileTrue(m_arm.sysIdDynamic(Direction.kForward));
+        test.and(arm).and(m_operatorController.y()).whileTrue(m_arm.sysIdDynamic(Direction.kReverse));
+    }
+
+    /** Called from Robot.disabledInit. Stops every mechanism so nothing restarts on enable. */
+    public void onDisable() {
+        m_grabber.stopNow();
+        m_arm.stopNow();
+    }
+
+    /** Called when the robot is enabled (auto, teleop or test) */
+    public void onEnable() {
+        m_grabber.stopNow();
+        m_arm.holdCurrentPosition(); // Hold the arm where it is instead of jumping to an old target
     }
 
     /**
@@ -173,9 +259,13 @@ public class RobotContainer {
         return m_elastic.getSelectedAutonomousCommand();
     }
 
-    /** Called every loop from Robot.robotPeriodic() */
-    public void periodic() {
-        m_elastic.updateField(m_drive.getPose());
+    /** Commands that PathPlanner autos can use. Must be registered before the AutoBuilder is configured */
+    public void registerNamedCommands() {
+        NamedCommands.registerCommand("Intake", m_grabber.applyVoltage(GrabberConstants.kIntakeVolts));
+        NamedCommands.registerCommand("Outtake", m_grabber.applyVoltage(GrabberConstants.kOuttakeVolts));
+        NamedCommands.registerCommand("Stop Grabber", m_grabber.stop());
+        NamedCommands.registerCommand("Arm Stow", m_arm.goToPosition(ArmConstants.kStowedAngleRadians));
+        NamedCommands.registerCommand("Arm Up", m_arm.goToPosition(ArmConstants.kUpAngleRadians));
     }
 
     /** Command to raise thread priority */
@@ -187,8 +277,8 @@ public class RobotContainer {
         ).ignoringDisable(true);
     }
 
-    /** Change which alliance we are on (used by PathPlanner to flip paths) */
+    /** Command to change which alliance we are on */
     public void setAlliance(Alliance newAlliance) {
-        GameConstants.teamColor = newAlliance;
+        m_drive.setAllianceRotation(newAlliance);
     }
 }

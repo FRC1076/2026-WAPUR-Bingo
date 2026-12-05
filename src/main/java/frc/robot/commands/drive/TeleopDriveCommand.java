@@ -4,64 +4,90 @@
 
 package frc.robot.commands.drive;
 
-import static frc.robot.Constants.DriveConstants.doubleClutchRotationFactor;
-import static frc.robot.Constants.DriveConstants.doubleClutchTranslationFactor;
-import static frc.robot.Constants.DriveConstants.maxRotationSpeedRadPerSec;
-import static frc.robot.Constants.DriveConstants.maxTranslationSpeedMPS;
-import static frc.robot.Constants.DriveConstants.singleClutchRotationFactor;
-import static frc.robot.Constants.DriveConstants.singleClutchTranslationFactor;
+import frc.robot.subsystems.drive.DriveSubsystem;
 
-import java.util.function.Consumer;
+import static frc.robot.subsystems.drive.DriveConstants.DriverControlConstants.doubleClutchRotationFactor;
+import static frc.robot.subsystems.drive.DriveConstants.DriverControlConstants.doubleClutchTranslationFactor;
+import static frc.robot.subsystems.drive.DriveConstants.DriverControlConstants.maxRotationSpeedRadPerSec;
+import static frc.robot.subsystems.drive.DriveConstants.DriverControlConstants.maxTranslationSpeedMPS;
+import static frc.robot.subsystems.drive.DriveConstants.DriverControlConstants.singleClutchRotationFactor;
+import static frc.robot.subsystems.drive.DriveConstants.DriverControlConstants.singleClutchTranslationFactor;
+import static frc.robot.subsystems.drive.DriveConstants.DriverControlConstants.useSpeedScaling;
+
 import java.util.function.DoubleSupplier;
 
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.geometry.Translation2d;
 import edu.wpi.first.math.kinematics.ChassisSpeeds;
-import edu.wpi.first.wpilibj.DriverStation;
 import edu.wpi.first.wpilibj2.command.Command;
 import edu.wpi.first.wpilibj2.command.Commands;
-import frc.robot.subsystems.drive.DriveSubsystem;
 
-/** Joystick driving with squared inputs and optional clutches (based on 2025-WAPUR TeleopDriveCommandV2) */
 public class TeleopDriveCommand extends Command {
+    // The raw joystick suppliers (-1 to 1), unaffected by the clutches
     private final DoubleSupplier rawXSupplier;
     private final DoubleSupplier rawYSupplier;
     private final DoubleSupplier rawOmegaSupplier;
 
-    private final Consumer<ChassisSpeeds> driveConsumer;
+    // The required drive subsystem
+    private final DriveSubsystem m_drive;
 
-    private double transClutchFactor = 1;
-    private double rotClutchFactor = 1;
+    // The clutch factors being used
+    private double transClutch = 1.0;
+    private double rotClutch = 1.0;
 
-    private final boolean useSpeedScaling;
+    // When true, the wheels point inward and the robot doesn't move
+    private boolean braking = false;
 
     /**
      * @param xSupplier forward speed, -1 to 1 (positive = away from driver)
      * @param ySupplier left speed, -1 to 1 (positive = left)
      * @param omegaSupplier rotation speed, -1 to 1 (positive = counterclockwise)
      */
-    public TeleopDriveCommand(
-        DriveSubsystem drive,
-        Consumer<ChassisSpeeds> driveConsumer,
-        DoubleSupplier xSupplier,
-        DoubleSupplier ySupplier,
-        DoubleSupplier omegaSupplier,
-        boolean useSpeedScaling
-    ) {
-        this.driveConsumer = driveConsumer;
-        this.rawXSupplier = xSupplier;
-        this.rawYSupplier = ySupplier;
-        this.rawOmegaSupplier = omegaSupplier;
-        this.useSpeedScaling = useSpeedScaling;
-
+    public TeleopDriveCommand(DriveSubsystem drive, DoubleSupplier xSupplier, DoubleSupplier ySupplier, DoubleSupplier omegaSupplier) {
+        m_drive = drive;
+        rawXSupplier = xSupplier;
+        rawYSupplier = ySupplier;
+        rawOmegaSupplier = omegaSupplier;
         addRequirements(drive);
     }
 
+    /* ######################################################################## */
+    /* # Standard methods inherited from Command                              # */
+    /* ######################################################################## */
+
+    @Override
+    public void execute() {
+        if (braking) {
+            m_drive.brake();
+            return;
+        }
+
+        Translation2d linearVelocity = getLinearVelocityFromJoysticks(rawXSupplier.getAsDouble(), rawYSupplier.getAsDouble());
+
+        // Square rotation for finer control at low speeds
+        double omegaRaw = rawOmegaSupplier.getAsDouble();
+        double omega = Math.copySign(omegaRaw * omegaRaw, omegaRaw) * rotClutch * maxRotationSpeedRadPerSec;
+
+        m_drive.driveFO(new ChassisSpeeds(linearVelocity.getX(), linearVelocity.getY(), omega));
+    }
+
+    @Override
+    public boolean isFinished() {
+        return false;
+    }
+
+    /* ######################################################################## */
+    /* # Internal Utility Methods                                             # */
+    /* ######################################################################## */
+
+    /** Converts joystick values to a field-relative velocity in m/s, with squared inputs and clutches applied */
     private Translation2d getLinearVelocityFromJoysticks(double x, double y) {
-        double linearMagnitude = Math.hypot(x, y);
-        Rotation2d linearDirection = new Rotation2d(x, y);
+        if (x == 0 && y == 0) {
+            return Translation2d.kZero;
+        }
 
         // Square magnitude for finer control at low speeds
+        double linearMagnitude = Math.hypot(x, y);
         linearMagnitude = linearMagnitude * linearMagnitude;
 
         if (useSpeedScaling) {
@@ -69,46 +95,44 @@ public class TeleopDriveCommand extends Command {
             linearMagnitude = Math.min(linearMagnitude, 1);
         }
 
-        linearMagnitude *= transClutchFactor * maxTranslationSpeedMPS;
+        linearMagnitude *= transClutch * maxTranslationSpeedMPS;
 
-        return new Translation2d(linearMagnitude, linearDirection);
+        return new Translation2d(linearMagnitude, new Rotation2d(x, y));
     }
 
-    @Override
-    public void execute() {
-        double x = rawXSupplier.getAsDouble();
-        double y = rawYSupplier.getAsDouble();
-        Translation2d linearVelocity = (x == 0 && y == 0) ? Translation2d.kZero : getLinearVelocityFromJoysticks(x, y);
-
-        double omegaRaw = rawOmegaSupplier.getAsDouble();
-        double omega = Math.copySign(omegaRaw * omegaRaw, omegaRaw) * rotClutchFactor * maxRotationSpeedRadPerSec;
-
-        driveConsumer.accept(new ChassisSpeeds(linearVelocity.getX(), linearVelocity.getY(), omega));
+    /** Sets an arbitrary clutch factor */
+    private void setClutchFactor(double transClutch, double rotClutch) {
+        this.transClutch = transClutch;
+        this.rotClutch = rotClutch;
     }
 
-    // Automatically ends when teleop is not enabled
-    @Override
-    public boolean isFinished() {
-        return !DriverStation.isTeleopEnabled();
-    }
+    /* ######################################################################## */
+    /* # Public Command Factories                                             # */
+    /* ######################################################################## */
 
-    public void setClutchFactors(double transFactor, double rotFactor) {
-        this.transClutchFactor = transFactor;
-        this.rotClutchFactor = rotFactor;
-    }
-
-    /** Returns a command that applies a clutch while it runs */
-    public Command applyClutchFactors(double transFactor, double rotFactor) {
+    /** Returns a command that applies an arbitrary clutch factor */
+    public Command applyClutchFactor(double transClutch, double rotClutch) {
         return Commands.startEnd(
-            () -> setClutchFactors(transFactor, rotFactor),
-            () -> setClutchFactors(1.0, 1.0));
+            () -> setClutchFactor(transClutch, rotClutch),
+            () -> setClutchFactor(1.0, 1.0)
+        );
     }
 
+    /** Returns a command that applies a single clutch to the TeleopDriveCommand */
     public Command applySingleClutch() {
-        return applyClutchFactors(singleClutchTranslationFactor, singleClutchRotationFactor);
+        return applyClutchFactor(singleClutchTranslationFactor, singleClutchRotationFactor);
     }
 
+    /** Returns a command that applies a double clutch to the TeleopDriveCommand */
     public Command applyDoubleClutch() {
-        return applyClutchFactors(doubleClutchTranslationFactor, doubleClutchRotationFactor);
+        return applyClutchFactor(doubleClutchTranslationFactor, doubleClutchRotationFactor);
+    }
+
+    /** Returns a command that points the wheels inward so the robot is hard to push */
+    public Command applySwerveBrake() {
+        return Commands.startEnd(
+            () -> braking = true,
+            () -> braking = false
+        );
     }
 }

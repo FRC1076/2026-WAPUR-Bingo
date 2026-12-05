@@ -13,8 +13,8 @@ import edu.wpi.first.math.controller.SimpleMotorFeedforward;
 import edu.wpi.first.math.geometry.Rotation2d;
 import edu.wpi.first.math.kinematics.SwerveModulePosition;
 import edu.wpi.first.math.kinematics.SwerveModuleState;
-import frc.robot.Constants.DriveConstants.ModuleConstants.Common.Drive;
-import frc.robot.Constants.DriveConstants.ModuleConstants.Common.Turn;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.Common.Drive;
+import frc.robot.subsystems.drive.DriveConstants.ModuleConstants.Common.Turn;
 
 public class Module {
     private final ModuleIO io;
